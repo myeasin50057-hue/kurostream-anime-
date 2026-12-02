@@ -1,5 +1,15 @@
-import React, { useState } from 'react';
-import { Check, Share2, Globe, Film } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  Check,
+  Share2,
+  Globe,
+  Film,
+  LogIn,
+  LogOut,
+  Upload,
+  ShieldCheck,
+} from 'lucide-react';
+import { User } from 'firebase/auth';
 import {
   AnimeCategory,
   UserProfile,
@@ -10,34 +20,51 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 interface ProfileViewProps {
   profile: UserProfile;
+  authUser: User | null;
+  isAdmin: boolean;
   watchlistCount: number;
   downloadsCount: number;
   totalEpisodesWatched: number;
   notifiedCount: number;
   onUpdateProfile: (next: UserProfile) => void;
+  onSignInGoogle: () => Promise<void>;
+  onSignOut: () => Promise<void>;
+  onOpenAdminStudio: () => void;
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
   profile,
+  authUser,
+  isAdmin,
   watchlistCount,
   downloadsCount,
   totalEpisodesWatched,
   notifiedCount,
   onUpdateProfile,
+  onSignInGoogle,
+  onSignOut,
+  onOpenAdminStudio,
 }) => {
   const t = COPY[profile.language];
   const [name, setName] = useState(profile.name);
   const [handle, setHandle] = useState(profile.handle);
   const [bio, setBio] = useState(profile.bio);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setName(profile.name);
+    setHandle(profile.handle);
+    setBio(profile.bio);
+  }, [profile.name, profile.handle, profile.bio]);
 
   const handleSaveDetails = (e: React.FormEvent) => {
     e.preventDefault();
     onUpdateProfile({
       ...profile,
-      name: name.trim() || 'Anime Viewer',
-      handle: handle.trim() || '@otaku',
-      bio: bio.trim(),
+      name: (name.trim() || 'Anime Viewer').slice(0, 80),
+      handle: (handle.trim() || '@otaku').slice(0, 40),
+      bio: bio.trim().slice(0, 300),
     });
     setSavedNotice(true);
     window.setTimeout(() => setSavedNotice(false), 2000);
@@ -51,6 +78,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     onUpdateProfile({ ...profile, favoriteCategories: nextCats });
   };
 
+  const handleGoogleLogin = async () => {
+    setAuthError(null);
+    try {
+      await onSignInGoogle();
+    } catch (err) {
+      setAuthError(
+        err instanceof Error ? err.message : 'Google sign-in could not complete.'
+      );
+    }
+  };
+
   return (
     <div className="mx-auto max-w-4xl space-y-8 pb-10">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -59,11 +97,89 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {t.profileTitle}
           </h1>
           <p className="mt-1 text-sm text-[#9CA3AF]">
-            Customize playback quality, language, favorite anime genres, and mobile app installation.
+            Manage your account sync, playback quality, favorite genres, and app installation.
           </p>
         </div>
 
         <PWAInstallButton label={t.installApp} />
+      </div>
+
+      {/* Google Account & Admin Studio Card */}
+      <div className="rounded-2xl border border-white/10 bg-[#13151C] p-5 sm:p-6">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-3.5">
+            <img
+              src={authUser?.photoURL || profile.avatar}
+              alt={authUser?.displayName || profile.name}
+              referrerPolicy="no-referrer"
+              className="h-12 w-12 rounded-full border border-white/15 object-cover"
+            />
+            <div>
+              <p className="font-display text-base font-semibold text-white">
+                {authUser ? authUser.email : 'Guest Mode (Local Storage)'}
+              </p>
+              <p className="text-xs text-[#9CA3AF]">
+                {isAdmin
+                  ? profile.language === 'bn'
+                    ? 'অ্যাডমিন অ্যাকাউন্ট — নতুন সিজন ও ভিডিও আপলোড চালু আছে'
+                    : 'Verified Admin — Season & Video Upload Studio unlocked'
+                  : authUser
+                    ? 'Watchlist & preferences synced to cloud'
+                    : 'Sign in with Google to sync watchlist across devices or access Admin Studio'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdminStudio}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#E53935] px-4 text-sm font-semibold text-white transition hover:bg-[#D32F2F] whitespace-nowrap"
+              >
+                <Upload className="h-4 w-4" />
+                <span>
+                  {profile.language === 'bn'
+                    ? 'ভিডিও ও সিজন আপলোড করুন'
+                    : 'Open Upload Studio'}
+                </span>
+              </button>
+            )}
+
+            {authUser ? (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-white/15 bg-[#0A0B0F] px-4 text-xs font-medium text-[#D1D5DB] hover:text-white"
+              >
+                <LogOut className="h-4 w-4" />
+                <span>Sign Out</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleGoogleLogin}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-[#0A0B0F] transition hover:bg-gray-200 whitespace-nowrap"
+              >
+                <LogIn className="h-4 w-4" />
+                <span>Sign in with Google</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {isAdmin && (
+          <div className="mt-4 flex items-center gap-2 border-t border-white/10 pt-3 text-xs text-emerald-400">
+            <ShieldCheck className="h-4 w-4 shrink-0" />
+            <span>
+              Admin authenticated ({authUser?.email}). Tap Open Upload Studio to add Season 1–4+ episodes from your gallery or cloud video links.
+            </span>
+          </div>
+        )}
+
+        {authError && (
+          <p className="mt-3 text-xs text-[#E53935]">{authError}</p>
+        )}
       </div>
 
       {/* Stats Summary */}
@@ -101,7 +217,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       >
         <div className="flex items-center gap-4">
           <img
-            src={profile.avatar}
+            src={authUser?.photoURL || profile.avatar}
             alt={profile.name}
             referrerPolicy="no-referrer"
             className="h-16 w-16 rounded-full border border-white/15 object-cover"
@@ -255,7 +371,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <span>Web &amp; Mobile App Distribution</span>
         </div>
         <p className="text-xs leading-relaxed text-[#9CA3AF]">
-          KuroStream runs as a public web app and an installable PWA on Android, iOS, and desktop. After publishing this live URL, you can package it into an Android .apk file with PWABuilder to upload and share directly in your Telegram channel.
+          KuroStream runs as a public web app and an installable PWA on Android, iOS, and desktop. New seasons and episodes uploaded through the Admin Studio appear live across both web and APK users.
         </p>
       </div>
     </div>

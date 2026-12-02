@@ -39,6 +39,7 @@ export interface VisualTheme {
 
 export interface AnimeEpisode {
   id: string;
+  seasonNumber?: number;
   number: number;
   title: string;
   duration: string;
@@ -48,6 +49,9 @@ export interface AnimeEpisode {
   size1080Mb: number;
   size720Mb: number;
   synopsis: string;
+  videoUrl?: string;
+  video4kUrl?: string;
+  isFromDatabase?: boolean;
 }
 
 export type CatalogSection =
@@ -76,12 +80,15 @@ export interface AnimeItem {
   bannerImage?: string;
   visualTheme: VisualTheme;
   episodes: AnimeEpisode[];
+  isFromDatabase?: boolean;
+  isPublished?: boolean;
 }
 
 export interface WatchlistEntry {
   animeId: string;
   status: WatchlistStatus;
   addedAt: string;
+  watchedSeason?: number;
   watchedEpisodes: number;
 }
 
@@ -90,12 +97,14 @@ export interface DownloadedEpisode {
   animeId: string;
   animeTitle: string;
   episodeId: string;
+  seasonNumber?: number;
   episodeNumber: number;
   episodeTitle: string;
   quality: VideoQuality;
   sizeMb: number;
   downloadedAt: string;
   image?: string;
+  videoUrl?: string;
   visualTheme: VisualTheme;
 }
 
@@ -104,12 +113,14 @@ export interface ActiveDownload {
   animeId: string;
   animeTitle: string;
   episodeId: string;
+  seasonNumber?: number;
   episodeNumber: number;
   episodeTitle: string;
   quality: VideoQuality;
   sizeMb: number;
   progress: number;
   image?: string;
+  videoUrl?: string;
   visualTheme: VisualTheme;
 }
 

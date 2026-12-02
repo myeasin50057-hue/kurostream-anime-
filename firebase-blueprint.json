@@ -1,0 +1,376 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator marker document keyed by UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "AnimeDoc": {
+      "title": "AnimeDoc",
+      "description": "Public anime series or movie catalog document.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "nativeTitle": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "type": {
+          "type": "string",
+          "enum": ["Series", "Movie"]
+        },
+        "year": {
+          "type": "integer"
+        },
+        "rating": {
+          "type": "number"
+        },
+        "categories": {
+          "type": "array",
+          "description": "Up to 6 anime categories"
+        },
+        "sections": {
+          "type": "array",
+          "description": "Up to 6 display sections"
+        },
+        "studio": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Airing", "Completed", "Upcoming"]
+        },
+        "releaseDate": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "totalEpisodes": {
+          "type": "integer"
+        },
+        "duration": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "synopsis": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "posterUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "bannerUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "nativeTitle",
+        "type",
+        "year",
+        "rating",
+        "categories",
+        "sections",
+        "studio",
+        "status",
+        "releaseDate",
+        "totalEpisodes",
+        "duration",
+        "synopsis",
+        "posterUrl",
+        "bannerUrl",
+        "isPublished",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EpisodeDoc": {
+      "title": "EpisodeDoc",
+      "description": "Season and episode entry with streamable/downloadable video URL.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "animeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "seasonNumber": {
+          "type": "integer"
+        },
+        "episodeNumber": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "duration": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "releasedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "synopsis": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "videoUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "video4kUrl": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "size4kMb": {
+          "type": "integer"
+        },
+        "size1080Mb": {
+          "type": "integer"
+        },
+        "size720Mb": {
+          "type": "integer"
+        },
+        "isNew": {
+          "type": "boolean"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "animeId",
+        "seasonNumber",
+        "episodeNumber",
+        "title",
+        "duration",
+        "releasedAt",
+        "synopsis",
+        "videoUrl",
+        "video4kUrl",
+        "size4kMb",
+        "size1080Mb",
+        "size720Mb",
+        "isNew",
+        "isPublished",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfileDoc": {
+      "title": "UserProfileDoc",
+      "description": "Private user settings and preferences owned by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "preferredQuality": {
+          "type": "string",
+          "enum": ["4K UHD", "1080p HD", "720p"]
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "bn"]
+        },
+        "favoriteCategories": {
+          "type": "array"
+        },
+        "notifiedAnimeIds": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "handle",
+        "bio",
+        "preferredQuality",
+        "language",
+        "favoriteCategories",
+        "notifiedAnimeIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WatchlistDoc": {
+      "title": "WatchlistDoc",
+      "description": "User watchlist status document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "animeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Watching", "Plan to Watch", "Completed", "Dropped"]
+        },
+        "watchedSeason": {
+          "type": "integer"
+        },
+        "watchedEpisodes": {
+          "type": "integer"
+        },
+        "addedAt": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "animeId",
+        "status",
+        "watchedSeason",
+        "watchedEpisodes",
+        "addedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin authorization registry."
+    },
+    "/animes/{animeId}": {
+      "schema": { "$ref": "#/entities/AnimeDoc" },
+      "description": "Anime series and movie catalog entries managed by admins."
+    },
+    "/animes/{animeId}/episodes/{episodeId}": {
+      "schema": { "$ref": "#/entities/EpisodeDoc" },
+      "description": "Season and episode entries with real video playback URLs."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfileDoc" },
+      "description": "Private user settings and preferences."
+    },
+    "/users/{userId}/watchlist/{animeId}": {
+      "schema": { "$ref": "#/entities/WatchlistDoc" },
+      "description": "Private per-user anime watchlist entries."
+    }
+  }
+}

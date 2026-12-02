@@ -268,7 +268,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-medium text-[#E53935] font-mono-nums">
-                    Ep {latestEp.number} · {latestEp.releasedAt}
+                    S{latestEp.seasonNumber ?? 1} · Ep {latestEp.number} · {latestEp.releasedAt}
                   </p>
                   <button
                     type="button"

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   X,
   Play,
@@ -7,6 +7,7 @@ import {
   Check,
   Bell,
   Clock,
+  Upload,
 } from 'lucide-react';
 import {
   AnimeEpisode,
@@ -21,6 +22,7 @@ interface AnimeDetailModalProps {
   anime: AnimeItem;
   watchlistStatus?: WatchlistStatus;
   isNotified: boolean;
+  isAdmin?: boolean;
   defaultQuality: VideoQuality;
   isDownloaded: (episodeId: string, quality: VideoQuality) => boolean;
   isDownloading: (episodeId: string, quality: VideoQuality) => boolean;
@@ -33,12 +35,14 @@ interface AnimeDetailModalProps {
     episode: AnimeEpisode,
     quality: VideoQuality
   ) => void;
+  onOpenAdminForAnime?: (animeId: string) => void;
 }
 
 export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
   anime,
   watchlistStatus,
   isNotified,
+  isAdmin = false,
   defaultQuality,
   isDownloaded,
   isDownloading,
@@ -47,9 +51,29 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
   onSetWatchlistStatus,
   onToggleNotify,
   onDownloadEpisode,
+  onOpenAdminForAnime,
 }) => {
   const [selectedQuality, setSelectedQuality] =
     useState<VideoQuality>(defaultQuality);
+
+  const seasons = useMemo(() => {
+    const unique = Array.from(
+      new Set(anime.episodes.map((e) => e.seasonNumber ?? 1))
+    ).sort((a, b) => a - b);
+    return unique.length ? unique : [1];
+  }, [anime.episodes]);
+
+  const [selectedSeason, setSelectedSeason] = useState<number>(
+    seasons[seasons.length - 1] ?? 1
+  );
+
+  const seasonEpisodes = useMemo(
+    () =>
+      anime.episodes
+        .filter((e) => (e.seasonNumber ?? 1) === selectedSeason)
+        .sort((a, b) => a.number - b.number),
+    [anime.episodes, selectedSeason]
+  );
 
   const isUpcoming = anime.status === 'Upcoming';
 
@@ -131,7 +155,12 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
               {!isUpcoming && anime.episodes.length > 0 ? (
                 <button
                   type="button"
-                  onClick={() => onPlayEpisode(anime, anime.episodes[0])}
+                  onClick={() =>
+                    onPlayEpisode(
+                      anime,
+                      seasonEpisodes[0] || anime.episodes[0]
+                    )
+                  }
                   className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#E53935] px-5 py-2.5 text-sm font-medium text-white transition hover:bg-[#D32F2F] whitespace-nowrap"
                 >
                   <Play className="h-4 w-4 fill-current" />
@@ -195,16 +224,49 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                   </select>
                 )}
               </div>
+
+              {isAdmin && onOpenAdminForAnime && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAdminForAnime(anime.id)}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#0A0B0F] px-3.5 text-xs font-medium text-white hover:border-[#E53935]"
+                >
+                  <Upload className="h-3.5 w-3.5 text-[#E53935]" />
+                  <span>Add Season / Episode</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Episodes & Download Quality Section */}
+        {/* Seasons, Episodes & Download Quality Section */}
         <div className="border-t border-white/10 p-5 sm:p-8">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h3 className="font-display text-lg font-semibold text-white">
-              {isUpcoming ? 'Release Schedule' : 'Episodes & Offline Download'}
-            </h3>
+            <div className="flex flex-wrap items-center gap-3">
+              <h3 className="font-display text-lg font-semibold text-white">
+                {isUpcoming ? 'Release Schedule' : 'Seasons & Episodes'}
+              </h3>
+
+              {!isUpcoming && seasons.length > 0 && anime.episodes.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {seasons.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setSelectedSeason(s)}
+                      className={`min-h-[36px] rounded-lg px-3 text-xs font-medium transition font-mono-nums ${
+                        selectedSeason === s
+                          ? 'bg-[#E53935] text-white'
+                          : 'border border-white/10 bg-[#0A0B0F] text-[#9CA3AF] hover:text-white'
+                      }`}
+                    >
+                      Season {s}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {!isUpcoming && anime.episodes.length > 0 && (
               <div className="flex items-center gap-1 rounded-lg bg-[#0A0B0F] p-1">
                 {(['4K UHD', '1080p HD', '720p'] as VideoQuality[]).map((q) => (
@@ -229,12 +291,14 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
             <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#0A0B0F] p-4 text-sm text-[#D1D5DB]">
               <Clock className="h-5 w-5 shrink-0 text-[#E53935]" />
               <span>
-                Scheduled premiere: <strong className="text-white">{anime.releaseDate}</strong>. Set a reminder to get notified when Episode 1 drops in 4K.
+                Scheduled premiere:{' '}
+                <strong className="text-white">{anime.releaseDate}</strong>. Set
+                a reminder to get notified when Episode 1 drops in 4K.
               </span>
             </div>
           ) : (
             <div className="divide-y divide-white/10 rounded-xl border border-white/10 bg-[#0A0B0F]">
-              {anime.episodes.map((ep) => {
+              {seasonEpisodes.map((ep) => {
                 const sizeMb = getSizeForQuality(ep, selectedQuality);
                 const saved = isDownloaded(ep.id, selectedQuality);
                 const downloading = isDownloading(ep.id, selectedQuality);
@@ -246,7 +310,8 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                   >
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-[#E53935] font-mono-nums">
-                        Episode {ep.number} · {ep.duration} · {ep.releasedAt}
+                        S{ep.seasonNumber ?? 1} · Episode {ep.number} ·{' '}
+                        {ep.duration} · {ep.releasedAt}
                       </p>
                       <p className="mt-0.5 font-display text-base font-semibold text-white">
                         {ep.title}

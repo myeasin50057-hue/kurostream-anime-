@@ -13,6 +13,7 @@ import {
   SkipForward,
 } from 'lucide-react';
 import { AnimeEpisode, AnimeItem, VideoQuality } from '../types/anime';
+import { getLocalVideoBlob } from '../lib/localMediaStore';
 
 interface CinemaPlayerModalProps {
   anime: AnimeItem;
@@ -26,7 +27,7 @@ interface CinemaPlayerModalProps {
     episode: AnimeEpisode,
     quality: VideoQuality
   ) => void;
-  onMarkWatched: (animeId: string, episodeNumber: number) => void;
+  onMarkWatched: (animeId: string, episodeNumber: number, seasonNumber?: number) => void;
 }
 
 const SUBTITLE_LINES: Record<string, string[]> = {
@@ -55,9 +56,12 @@ export const CinemaPlayerModal: React.FC<CinemaPlayerModalProps> = ({
   onMarkWatched,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const playerContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const [resolvedVideoSrc, setResolvedVideoSrc] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(true);
-  const [currentTime, setCurrentTime] = useState(14);
+  const [currentTime, setCurrentTime] = useState(0);
   const totalSeconds = 180;
   const [quality, setQuality] = useState<VideoQuality>(initialQuality);
   const [speed, setSpeed] = useState<number>(1);
@@ -65,12 +69,58 @@ export const CinemaPlayerModal: React.FC<CinemaPlayerModalProps> = ({
   const [isMuted, setIsMuted] = useState(true);
 
   useEffect(() => {
-    onMarkWatched(anime.id, episode.number);
-  }, [anime.id, episode.number, onMarkWatched]);
+    onMarkWatched(anime.id, episode.number, episode.seasonNumber ?? 1);
+  }, [anime.id, episode.number, episode.seasonNumber, onMarkWatched]);
 
-  // Playback timer
+  // Resolve real video source (HTTPS URL or IndexedDB gallery blob)
   useEffect(() => {
-    if (!isPlaying) return;
+    let revokedUrl: string | null = null;
+    let active = true;
+
+    const rawUrl =
+      quality === '4K UHD' && episode.video4kUrl
+        ? episode.video4kUrl
+        : episode.videoUrl;
+
+    if (!rawUrl) {
+      setResolvedVideoSrc(null);
+      return;
+    }
+
+    if (rawUrl.startsWith('local-gallery://')) {
+      const key = rawUrl.replace('local-gallery://', '');
+      getLocalVideoBlob(key)
+        .then((blob) => {
+          if (!active) return;
+          if (blob) {
+            revokedUrl = URL.createObjectURL(blob);
+            setResolvedVideoSrc(revokedUrl);
+          } else {
+            setResolvedVideoSrc(null);
+          }
+        })
+        .catch(() => {
+          if (active) setResolvedVideoSrc(null);
+        });
+    } else {
+      setResolvedVideoSrc(rawUrl);
+    }
+
+    return () => {
+      active = false;
+      if (revokedUrl) URL.revokeObjectURL(revokedUrl);
+    };
+  }, [episode.id, episode.videoUrl, episode.video4kUrl, quality]);
+
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.playbackRate = speed;
+    }
+  }, [speed, resolvedVideoSrc]);
+
+  // Demo canvas timer (only when no real video URL is attached)
+  useEffect(() => {
+    if (resolvedVideoSrc || !isPlaying) return;
     const interval = window.setInterval(() => {
       setCurrentTime((prev) => {
         const next = prev + 0.25 * speed;
@@ -78,10 +128,11 @@ export const CinemaPlayerModal: React.FC<CinemaPlayerModalProps> = ({
       });
     }, 250);
     return () => window.clearInterval(interval);
-  }, [isPlaying, speed]);
+  }, [isPlaying, speed, resolvedVideoSrc]);
 
-  // High-DPI animated anime cinema scene on <canvas>
+  // High-DPI animated anime cinema scene fallback on <canvas>
   useEffect(() => {
+    if (resolvedVideoSrc) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -112,7 +163,6 @@ export const CinemaPlayerModal: React.FC<CinemaPlayerModalProps> = ({
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
 
-      // Atmospheric moon/aura
       const pulse = Math.sin(tick * 0.03) * 8;
       const rad = ctx.createRadialGradient(
         w * 0.52,
@@ -130,7 +180,6 @@ export const CinemaPlayerModal: React.FC<CinemaPlayerModalProps> = ({
       ctx.arc(w * 0.52, h * 0.36, 260 + pulse, 0, Math.PI * 2);
       ctx.fill();
 
-      // Parallax skyline / temple silhouettes
       ctx.fillStyle = '#090B10';
       ctx.beginPath();
       ctx.moveTo(0, h);
@@ -145,7 +194,6 @@ export const CinemaPlayerModal: React.FC<CinemaPlayerModalProps> = ({
       ctx.closePath();
       ctx.fill();
 
-      // Dynamic sword slash / horizon beam
       if (motif === 'blade' || motif === 'moon') {
         const slashProgress = ((tick * 1.4) % 240) / 240;
         ctx.strokeStyle = accent;
@@ -158,7 +206,6 @@ export const CinemaPlayerModal: React.FC<CinemaPlayerModalProps> = ({
         ctx.globalAlpha = 1;
       }
 
-      // Animated particles (rain, embers, sakura, crystal motes)
       particles.forEach((p, idx) => {
         const px = (p.x + tick * p.vx * 1.8) % w;
         const py = (p.y + tick * p.vy * 1.8) % h;
@@ -183,7 +230,7 @@ export const CinemaPlayerModal: React.FC<CinemaPlayerModalProps> = ({
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [anime.visualTheme, isPlaying, speed, currentTime]);
+  }, [anime.visualTheme, isPlaying, speed, currentTime, resolvedVideoSrc]);
 
   const formatClock = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -225,8 +272,8 @@ export const CinemaPlayerModal: React.FC<CinemaPlayerModalProps> = ({
         {/* Header bar */}
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-xs font-medium text-[#9CA3AF]">
-              {anime.title} · Episode {episode.number}
+            <p className="text-xs font-medium text-[#9CA3AF] font-mono-nums">
+              {anime.title} · Season {episode.seasonNumber ?? 1} · Episode {episode.number}
             </p>
             <h2 className="font-display truncate text-lg font-semibold text-white md:text-xl">
               {episode.title}
@@ -242,131 +289,152 @@ export const CinemaPlayerModal: React.FC<CinemaPlayerModalProps> = ({
           </button>
         </div>
 
-        {/* 16:9 Cinema Stage */}
+        {/* 16:9 Cinema Stage — Real <video> if uploaded, or animated preview */}
         <div
           ref={playerContainerRef}
           className="relative aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black shadow-2xl"
         >
-          <canvas
-            ref={canvasRef}
-            width={1280}
-            height={720}
-            className="h-full w-full object-cover"
-          />
-
-          {/* Top resolution & audio info */}
-          <div className="absolute left-4 top-4 flex items-center gap-3 text-xs font-medium text-white/85 font-mono-nums">
-            <span>{quality}</span>
-            <span aria-hidden="true">·</span>
-            <span>60 FPS</span>
-          </div>
-
-          {/* Subtitles overlay */}
-          {activeSubtitle && (
-            <div className="pointer-events-none absolute bottom-20 left-4 right-4 flex justify-center">
-              <p className="max-w-2xl rounded-lg bg-black/75 px-4 py-2 text-center text-sm font-medium text-white backdrop-blur-sm md:text-base">
-                {activeSubtitle}
-              </p>
-            </div>
-          )}
-
-          {/* Player Controls Overlay */}
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent p-4">
-            <input
-              type="range"
-              min={0}
-              max={totalSeconds}
-              value={currentTime}
-              onChange={(e) => setCurrentTime(Number(e.target.value))}
-              aria-label="Seek timeline"
-              className="mb-3 h-1.5 w-full cursor-pointer accent-[#E53935]"
+          {resolvedVideoSrc ? (
+            <video
+              ref={videoRef}
+              key={resolvedVideoSrc}
+              src={resolvedVideoSrc}
+              controls
+              autoPlay
+              playsInline
+              className="h-full w-full bg-black object-contain"
             />
+          ) : (
+            <>
+              <canvas
+                ref={canvasRef}
+                width={1280}
+                height={720}
+                className="h-full w-full object-cover"
+              />
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setCurrentTime((t) => Math.max(0, t - 10))}
-                  aria-label="Rewind 10 seconds"
-                  className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-white/85 hover:bg-white/10"
-                >
-                  <SkipBack className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsPlaying((p) => !p)}
-                  aria-label={isPlaying ? 'Pause' : 'Play'}
-                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg bg-[#E53935] text-white transition hover:bg-[#D32F2F]"
-                >
-                  {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5 fill-current" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrentTime((t) => Math.min(totalSeconds, t + 10))}
-                  aria-label="Forward 10 seconds"
-                  className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-white/85 hover:bg-white/10"
-                >
-                  <SkipForward className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsMuted((m) => !m)}
-                  aria-label={isMuted ? 'Unmute' : 'Mute'}
-                  className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-white/85 hover:bg-white/10"
-                >
-                  {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                </button>
-                <span className="ml-1 text-xs text-white/80 font-mono-nums">
-                  {formatClock(currentTime)} / {formatClock(totalSeconds)}
-                </span>
+              <div className="absolute left-4 top-4 flex items-center gap-3 text-xs font-medium text-white/85 font-mono-nums">
+                <span>{quality}</span>
+                <span aria-hidden="true">·</span>
+                <span>Preview Stream</span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={quality}
-                  onChange={(e) => setQuality(e.target.value as VideoQuality)}
-                  aria-label="Select video quality"
-                  className="min-h-[40px] rounded-lg border border-white/15 bg-[#13151C] px-2.5 text-xs font-medium text-white"
-                >
-                  <option value="4K UHD">4K UHD</option>
-                  <option value="1080p HD">1080p HD</option>
-                  <option value="720p">720p</option>
-                </select>
+              {activeSubtitle && (
+                <div className="pointer-events-none absolute bottom-20 left-4 right-4 flex justify-center">
+                  <p className="max-w-2xl rounded-lg bg-black/75 px-4 py-2 text-center text-sm font-medium text-white backdrop-blur-sm md:text-base">
+                    {activeSubtitle}
+                  </p>
+                </div>
+              )}
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSpeed((s) => (s === 1 ? 1.25 : s === 1.25 ? 1.5 : 1))
-                  }
-                  className="min-h-[40px] rounded-lg border border-white/15 bg-[#13151C] px-2.5 text-xs font-medium text-white font-mono-nums"
-                >
-                  {speed}x
-                </button>
+              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent p-4">
+                <input
+                  type="range"
+                  min={0}
+                  max={totalSeconds}
+                  value={currentTime}
+                  onChange={(e) => setCurrentTime(Number(e.target.value))}
+                  aria-label="Seek timeline"
+                  className="mb-3 h-1.5 w-full cursor-pointer accent-[#E53935]"
+                />
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSubtitles((sub) =>
-                      sub === 'en' ? 'bn' : sub === 'bn' ? 'off' : 'en'
-                    )
-                  }
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#13151C] px-2.5 text-xs font-medium text-white"
-                >
-                  <Subtitles className="h-3.5 w-3.5" />
-                  <span className="uppercase">{subtitles}</span>
-                </button>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCurrentTime((t) => Math.max(0, t - 10))}
+                      aria-label="Rewind 10 seconds"
+                      className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-white/85 hover:bg-white/10"
+                    >
+                      <SkipBack className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsPlaying((p) => !p)}
+                      aria-label={isPlaying ? 'Pause' : 'Play'}
+                      className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg bg-[#E53935] text-white transition hover:bg-[#D32F2F]"
+                    >
+                      {isPlaying ? (
+                        <Pause className="h-5 w-5" />
+                      ) : (
+                        <Play className="h-5 w-5 fill-current" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCurrentTime((t) => Math.min(totalSeconds, t + 10))
+                      }
+                      aria-label="Forward 10 seconds"
+                      className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-white/85 hover:bg-white/10"
+                    >
+                      <SkipForward className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsMuted((m) => !m)}
+                      aria-label={isMuted ? 'Unmute' : 'Mute'}
+                      className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-white/85 hover:bg-white/10"
+                    >
+                      {isMuted ? (
+                        <VolumeX className="h-4 w-4" />
+                      ) : (
+                        <Volume2 className="h-4 w-4" />
+                      )}
+                    </button>
+                    <span className="ml-1 text-xs text-white/80 font-mono-nums">
+                      {formatClock(currentTime)} / {formatClock(totalSeconds)}
+                    </span>
+                  </div>
 
-                <button
-                  type="button"
-                  onClick={toggleFullscreen}
-                  aria-label="Toggle fullscreen"
-                  className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-white/15 bg-[#13151C] text-white hover:bg-[#1E222E]"
-                >
-                  <Maximize className="h-4 w-4" />
-                </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={quality}
+                      onChange={(e) => setQuality(e.target.value as VideoQuality)}
+                      aria-label="Select video quality"
+                      className="min-h-[40px] rounded-lg border border-white/15 bg-[#13151C] px-2.5 text-xs font-medium text-white"
+                    >
+                      <option value="4K UHD">4K UHD</option>
+                      <option value="1080p HD">1080p HD</option>
+                      <option value="720p">720p</option>
+                    </select>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSpeed((s) => (s === 1 ? 1.25 : s === 1.25 ? 1.5 : 1))
+                      }
+                      className="min-h-[40px] rounded-lg border border-white/15 bg-[#13151C] px-2.5 text-xs font-medium text-white font-mono-nums"
+                    >
+                      {speed}x
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSubtitles((sub) =>
+                          sub === 'en' ? 'bn' : sub === 'bn' ? 'off' : 'en'
+                        )
+                      }
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#13151C] px-2.5 text-xs font-medium text-white"
+                    >
+                      <Subtitles className="h-3.5 w-3.5" />
+                      <span className="uppercase">{subtitles}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={toggleFullscreen}
+                      aria-label="Toggle fullscreen"
+                      className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-white/15 bg-[#13151C] text-white hover:bg-[#1E222E]"
+                    >
+                      <Maximize className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+            </>
+          )}
         </div>
 
         {/* Episode Action & Switcher Strip */}
@@ -374,31 +442,45 @@ export const CinemaPlayerModal: React.FC<CinemaPlayerModalProps> = ({
           <div>
             <p className="text-sm font-medium text-white">{episode.synopsis}</p>
             <p className="mt-1 text-xs text-[#9CA3AF] font-mono-nums">
-              Released {episode.releasedAt} · Offline file size ({quality}): {episodeSizeMb} MB
+              Released {episode.releasedAt} · File size ({quality}): {episodeSizeMb} MB
             </p>
           </div>
-          <button
-            type="button"
-            disabled={alreadyDownloaded}
-            onClick={() => onDownloadEpisode(anime, episode, quality)}
-            className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition whitespace-nowrap ${
-              alreadyDownloaded
-                ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                : 'bg-[#E53935] text-white hover:bg-[#D32F2F]'
-            }`}
-          >
-            {alreadyDownloaded ? (
-              <>
-                <Check className="h-4 w-4" />
-                <span>Saved ({episodeSizeMb} MB)</span>
-              </>
-            ) : (
-              <>
+          <div className="flex flex-wrap items-center gap-2">
+            {resolvedVideoSrc && resolvedVideoSrc.startsWith('http') && (
+              <a
+                href={resolvedVideoSrc}
+                download
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#1A1D27] px-4 py-2 text-xs font-medium text-white hover:bg-[#252938]"
+              >
                 <Download className="h-4 w-4" />
-                <span>Download {quality} ({episodeSizeMb} MB)</span>
-              </>
+                <span>Save Video File</span>
+              </a>
             )}
-          </button>
+            <button
+              type="button"
+              disabled={alreadyDownloaded}
+              onClick={() => onDownloadEpisode(anime, episode, quality)}
+              className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition whitespace-nowrap ${
+                alreadyDownloaded
+                  ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                  : 'bg-[#E53935] text-white hover:bg-[#D32F2F]'
+              }`}
+            >
+              {alreadyDownloaded ? (
+                <>
+                  <Check className="h-4 w-4" />
+                  <span>Saved ({episodeSizeMb} MB)</span>
+                </>
+              ) : (
+                <>
+                  <Download className="h-4 w-4" />
+                  <span>Save Offline ({episodeSizeMb} MB)</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
         {anime.episodes.length > 1 && (
@@ -425,7 +507,7 @@ export const CinemaPlayerModal: React.FC<CinemaPlayerModalProps> = ({
                   >
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-[#E53935] font-mono-nums">
-                        Episode {ep.number}
+                        S{ep.seasonNumber ?? 1} · Episode {ep.number}
                       </p>
                       <p className="truncate text-sm font-medium text-white">
                         {ep.title}
