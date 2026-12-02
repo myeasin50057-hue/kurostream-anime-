@@ -1,0 +1,6 @@
+{
+  "name": "KuroStream",
+  "description": "4K anime streaming web app and installable PWA with search, watchlist, offline downloads, upcoming schedule, and curated categories.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
